@@ -542,11 +542,12 @@ variable "bare_metal_nodepools" {
     name         = string
     architecture = optional(string, "amd64")
     servers = list(object({
-      number               = number
-      private_ipv4         = string
-      install_disks        = optional(list(string))
-      install_raid_level   = optional(string)
-      preserve_other_disks = optional(bool, false)
+      number                 = number
+      private_ipv4           = string
+      install_disks          = optional(list(string))
+      install_raid_level     = optional(string)
+      preserve_other_disks   = optional(bool, false)
+      robot_firewall_enabled = optional(bool, true)
     }))
     labels      = optional(map(string), {})
     annotations = optional(map(string), {})
@@ -642,7 +643,7 @@ variable "bare_metal_nodepools" {
   validation {
     condition = alltrue(flatten([
       for np in var.bare_metal_nodepools : [
-        for server in np.servers : try(cidrcontains(local.network_bare_metal_shared_ipv4_cidr, server.private_ipv4), false)
+        for server in np.servers : try(cidrhost("${server.private_ipv4}/${local.bare_metal_vswitch_ipv4_cidr_prefix_size}", 0) == cidrhost(local.network_bare_metal_shared_ipv4_cidr, 0), false)
       ]
     ]))
     error_message = "Bare metal server private_ipv4 values must be inside the shared bare metal subnet."
@@ -724,7 +725,7 @@ variable "cluster_autoscaler_enabled" {
 
 variable "cluster_autoscaler_image_tag" {
   type        = string
-  default     = "v1.35.2"
+  default     = "v1.35.3"
   description = "Version of the Cluster Autoscaler Image."
 }
 
@@ -892,7 +893,7 @@ variable "talos_cloud_arm64_image_selector" {
 # Talos
 variable "talos_version" {
   type        = string
-  default     = "v1.14.4" # https://github.com/siderolabs/talos
+  default     = "v1.14.8" # https://github.com/siderolabs/talos
   description = "Specifies the version of Talos to be used in generated machine configurations."
 }
 
@@ -1342,7 +1343,7 @@ variable "talos_backup_schedule" {
 # Kubernetes
 variable "kubernetes_version" {
   type        = string
-  default     = "v1.35.9" # https://github.com/kubernetes/kubernetes
+  default     = "v1.35.12" # https://github.com/kubernetes/kubernetes
   description = "Specifies the Kubernetes version to deploy."
 }
 
@@ -1742,7 +1743,7 @@ variable "hcloud_ccm_helm_chart" {
 
 variable "hcloud_ccm_helm_version" {
   type        = string
-  default     = "1.39.1"
+  default     = "1.39.3"
   description = "Version of the Hcloud CCM Helm chart to deploy."
 }
 
@@ -1888,7 +1889,7 @@ variable "hcloud_csi_helm_chart" {
 
 variable "hcloud_csi_helm_version" {
   type        = string
-  default     = "2.24.0"
+  default     = "2.25.0"
   description = "Version of the Hcloud CSI Helm chart to deploy."
 }
 
@@ -1953,7 +1954,7 @@ variable "longhorn_helm_chart" {
 
 variable "longhorn_helm_version" {
   type        = string
-  default     = "1.12.1"
+  default     = "1.12.2"
   description = "Version of the Longhorn Helm chart to deploy."
 }
 
@@ -1997,7 +1998,7 @@ variable "cilium_helm_chart" {
 
 variable "cilium_helm_version" {
   type        = string
-  default     = "1.20.4"
+  default     = "1.20.5"
   description = "Version of the Cilium Helm chart to deploy."
 }
 
@@ -2341,7 +2342,7 @@ variable "prometheus_operator_crds_enabled" {
 
 variable "prometheus_operator_crds_version" {
   type        = string
-  default     = "v0.94.2" # https://github.com/prometheus-operator/prometheus-operator
+  default     = "v0.95.2" # https://github.com/prometheus-operator/prometheus-operator
   description = "Specifies the version of the Prometheus Operator Custom Resource Definitions (CRDs) to deploy."
 }
 

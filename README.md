@@ -295,6 +295,55 @@ kubectl -n kube-system rollout restart ds/cilium ds/cilium-envoy
 kubectl -n kube-system rollout restart deploy/cilium-operator
 ```
 
+#### Robot Firewall
+
+By default the module manages the [Robot firewall](https://docs.hetzner.com/robot/dedicated-server/firewall/) of every bare metal server. Some servers have none, for example those with a 10G uplink, where the Robot API answers `404 FIREWALL_NOT_AVAILABLE` and the apply fails. Opt out per server with `robot_firewall_enabled = false`:
+
+```hcl
+bare_metal_nodepools = [
+  {
+    name = "bare-metal"
+    servers = [
+      { number = 1111111, private_ipv4 = "10.0.88.2" },                                  # Robot firewall managed
+      { number = 2222222, private_ipv4 = "10.0.88.3", robot_firewall_enabled = false }  # no Robot firewall (10G)
+    ]
+  }
+]
+```
+
+For such a server the module neither opens the Robot firewall for the rescue install nor applies the firewall rules afterwards. Switching an existing server to `false` leaves its current Robot firewall configuration in place; disable it in Robot if it should go as well.
+
+A server without a Robot firewall is reachable from the internet on every port its Talos node listens on, so protect it otherwise, for example with Talos' [ingress firewall](https://docs.siderolabs.com/talos/v1.14/networking/ingress-firewall). `bare_metal_config_patches` applies to all bare metal servers, so servers that keep the Robot firewall get these rules as well:
+
+```hcl
+bare_metal_config_patches = [
+  { apiVersion = "v1alpha1", kind = "NetworkDefaultActionConfig", ingress = "block" },
+  {
+    apiVersion   = "v1alpha1"
+    kind         = "NetworkRuleConfig"
+    name         = "cluster-tcp"
+    portSelector = { ports = ["1-65535"], protocol = "tcp" }
+    ingress      = [{ subnet = "10.0.0.0/16" }, { subnet = "<pod-ipv4-cidr>" }]
+  },
+  {
+    apiVersion   = "v1alpha1"
+    kind         = "NetworkRuleConfig"
+    name         = "cluster-udp"
+    portSelector = { ports = ["1-65535"], protocol = "udp" }
+    ingress      = [{ subnet = "10.0.0.0/16" }, { subnet = "<pod-ipv4-cidr>" }]
+  },
+  {
+    apiVersion   = "v1alpha1"
+    kind         = "NetworkRuleConfig"
+    name         = "apid"
+    portSelector = { ports = [50000], protocol = "tcp" }
+    ingress      = [{ subnet = "<admin-ipv4>/32" }]
+  }
+]
+```
+
+Keep the Talos API reachable from wherever the module runs, and note that Cilium serves NodePorts in eBPF ahead of this firewall.
+
 #### Install Disks and RAID
 
 If `install_disks` and `install_raid_level` are omitted, the module automatically selects the first eligible non-removable disk. Explicit `install_disks` values must be disk IDs from `/dev/disk/by-id`:
@@ -888,6 +937,8 @@ hcloud_csi_storage_classes = [
   hcloud_csi_encryption_passphrase = "<secret-passphrase>"
   ```
 
+For encrypted volumes, this module disables both dm-crypt read and write workqueues by default using the `encryption-disable-read-workqueue` and `encryption-disable-write-workqueue` keys in `hcloud-csi-secret`. Encryption CPU time for writes is charged to the workload's cgroup and counts toward its CPU limit, if set.
+
 **Storage Class Immutability:**
 StorageClasses created by the Hcloud CSI driver are immutable. To change parameters after creation, you must either edit the StorageClass directly with `kubectl`, or delete it from both Terraform state and Kubernetes, then let this module recreate it.
 
@@ -1464,7 +1515,7 @@ If you'd like to support this project, please consider leaving a ⭐ on GitHub!<
 <!-- sponsors-highlighted --><!-- sponsors-highlighted -->
 </p>
 <p align="center">
-<!-- sponsors --><a href="https://github.com/jonakoudijs"><img src="https://github.com/jonakoudijs.png" width="80px" alt="Jona Koudijs" /></a>&nbsp;&nbsp;<a href="https://liberapay.com/devXY"><img src="https://seccdn.libravatar.org/avatar/b6dddcd2f3a8097b0f1e148d14ebd1c4?s=160&amp;d=404&amp;=1" width="80px" alt="devXY" /></a>&nbsp;&nbsp;<a href="https://github.com/paperclipinc"><img src="https://github.com/paperclipinc.png" width="80px" alt="Paperclip.inc" /></a>&nbsp;&nbsp;<a href="https://github.com/lukasgabriel"><img src="https://github.com/lukasgabriel.png" width="80px" alt="Lukas Gabriel" /></a>&nbsp;&nbsp;<a href="https://github.com/Dual-0"><img src="https://github.com/Dual-0.png" width="80px" alt="Oli Oeli" /></a>&nbsp;&nbsp;<!-- sponsors -->
+<!-- sponsors --><a href="https://liberapay.com/devXY"><img src="https://seccdn.libravatar.org/avatar/b6dddcd2f3a8097b0f1e148d14ebd1c4?s=160&amp;d=404&amp;=1" width="80px" alt="devXY" /></a>&nbsp;&nbsp;<a href="https://github.com/paperclipinc"><img src="https://github.com/paperclipinc.png" width="80px" alt="Paperclip.inc" /></a>&nbsp;&nbsp;<a href="https://github.com/lukasgabriel"><img src="https://github.com/lukasgabriel.png" width="80px" alt="Lukas Gabriel" /></a>&nbsp;&nbsp;<a href="https://github.com/Dual-0"><img src="https://github.com/Dual-0.png" width="80px" alt="Oli Oeli" /></a>&nbsp;&nbsp;<!-- sponsors -->
 </p>
 
 Your sponsorship supports the ongoing development, improvement, and maintenance of this project 🙏
